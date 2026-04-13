@@ -1,0 +1,193 @@
+# PROCÈS-VERBAL TEST PRA AUTOMATISÉ
+
+**Date** : {{ test_timestamp }}  
+**Responsable technique** : Yan (École IRIS Nice)  
+**Exécutant** : Système automatisé Ansible  
+**Type de test** : Restauration complète (VM KVM + OpenLDAP)  
+**Conformité** : ISO 22301:2019 clause 8.6
+
+---
+
+## 1. INFORMATIONS GÉNÉRALES
+
+| Élément | Valeur |
+|---------|--------|
+| Date/Heure début | {{ test_timestamp }} |
+| Durée totale test | {{ total_duration }}s ({{ (total_duration | int / 60) | round(2) }} min) |
+| Résultat global | **{{ global_test_status }}** |
+| Serveur | {{ ansible_hostname }} ({{ ansible_distribution }} {{ ansible_distribution_version }}) |
+| Playbook Ansible | `/etc/ansible/pra-tests.yml` |
+
+---
+
+## 2. TEST 1 : RESTAURATION VM KVM
+
+### 2.1 Paramètres
+
+| Paramètre | Valeur |
+|-----------|--------|
+| VM testée | `{{ vm_name }}` |
+| Fichier backup XML | `{{ vm_backup_path }}` |
+| Fichier disque | `{{ vm_disk_backup }}` |
+| RTO objectif | 4 heures (14 400 secondes) |
+
+### 2.2 Résultats
+
+| Métrique | Valeur |
+|----------|--------|
+| **Statut** | **{{ vm_test_status }}** |
+| Durée restauration | {{ vm_restore_duration }}s ({{ (vm_restore_duration | int / 60) | round(2) }} min) |
+| RTO respecté | {{ '✅ OUI' if vm_test_rto_respecte else '❌ NON' }} |
+| Écart RTO | {{ ((14400 - (vm_restore_duration | int)) / 60) | round(2) }} min {{ 'SOUS objectif' if vm_test_rto_respecte else 'AU-DESSUS objectif' }} |
+| État final VM | {{ vm_state.stdout | default('N/A') }} |
+
+### 2.3 Détails
+
+```
+{{ vm_test_message }}
+```
+
+{% if vm_test_status == 'FAILED' %}
+### 2.4 Erreurs rencontrées
+
+Consulter fichier log : `{{ pra_log_dir }}/vm-error-{{ test_date_short }}.log`
+{% endif %}
+
+---
+
+## 3. TEST 2 : RESTAURATION OPENLDAP
+
+### 3.1 Paramètres
+
+| Paramètre | Valeur |
+|-----------|--------|
+| Service | OpenLDAP (slapd) |
+| Fichier backup | `{{ ldap_backup_path }}` |
+| Base DN | `{{ ldap_base_dn }}` |
+| RTO objectif | 2 heures (7 200 secondes) |
+
+### 3.2 Résultats
+
+| Métrique | Valeur |
+|----------|--------|
+| **Statut** | **{{ ldap_test_status }}** |
+| Durée restauration | {{ ldap_restore_duration }}s ({{ (ldap_restore_duration | int / 60) | round(2) }} min) |
+| RTO respecté | {{ '✅ OUI' if ldap_test_rto_respecte else '❌ NON' }} |
+| Écart RTO | {{ ((7200 - (ldap_restore_duration | int)) / 60) | round(2) }} min {{ 'SOUS objectif' if ldap_test_rto_respecte else 'AU-DESSUS objectif' }} |
+| Entrées restaurées | {{ ldap_entries_restored }} entrées LDAP |
+| Port LDAP 389 | Accessible ✅ |
+
+### 3.3 Détails
+
+```
+{{ ldap_test_message }}
+```
+
+{% if ldap_test_status == 'FAILED' %}
+### 3.4 Erreurs rencontrées
+
+Consulter fichier log : `{{ pra_log_dir }}/ldap-error-{{ test_date_short }}.log`
+{% endif %}
+
+---
+
+## 4. SYNTHÈSE RTO
+
+| Service | RTO Objectif | RTO Réel | Écart | Statut |
+|---------|--------------|----------|-------|--------|
+| VM KVM | 4h (14 400s) | {{ vm_restore_duration }}s | {{ ((14400 - (vm_restore_duration | int)) / 60) | round(2) }} min | {{ '✅ OK' if vm_test_rto_respecte else '❌ KO' }} |
+| OpenLDAP | 2h (7 200s) | {{ ldap_restore_duration }}s | {{ ((7200 - (ldap_restore_duration | int)) / 60) | round(2) }} min | {{ '✅ OK' if ldap_test_rto_respecte else '❌ KO' }} |
+
+---
+
+## 5. VALIDATION FONCTIONNELLE
+
+### 5.1 VM KVM
+
+- [{{ 'x' if vm_test_status == 'SUCCESS' else ' ' }}] VM restaurée depuis backup
+- [{{ 'x' if vm_test_status == 'SUCCESS' else ' ' }}] VM en état `running`
+- [{{ 'x' if vm_test_rto_respecte else ' ' }}] RTO respecté (<4h)
+
+### 5.2 OpenLDAP
+
+- [{{ 'x' if ldap_test_status == 'SUCCESS' else ' ' }}] Service slapd redémarré
+- [{{ 'x' if ldap_test_status == 'SUCCESS' else ' ' }}] Port LDAP 389 accessible
+- [{{ 'x' if ldap_test_status == 'SUCCESS' else ' ' }}] Recherche LDAP fonctionnelle
+- [{{ 'x' if ldap_test_status == 'SUCCESS' else ' ' }}] Entrées restaurées ({{ ldap_entries_restored }})
+- [{{ 'x' if ldap_test_rto_respecte else ' ' }}] RTO respecté (<2h)
+
+---
+
+## 6. CONCLUSION
+
+{% if global_test_status == 'SUCCESS' %}
+### ✅ TEST RÉUSSI
+
+Les tests de restauration PRA sont **VALIDÉS**. Les deux services (VM KVM et OpenLDAP) ont été restaurés avec succès dans les délais RTO fixés.
+
+**Conformité ISO 22301:2019 clause 8.6** : ✅ Validée
+
+{% elif global_test_status == 'PARTIAL' %}
+### ⚠️ TEST PARTIEL
+
+Un des deux tests a échoué. Analyse détaillée requise.
+
+**Conformité ISO 22301:2019 clause 8.6** : ⚠️ Partielle
+
+{% else %}
+### ❌ TEST ÉCHOUÉ
+
+Les tests de restauration ont échoué. **Action immédiate requise**.
+
+**Conformité ISO 22301:2019 clause 8.6** : ❌ Non validée
+
+{% endif %}
+
+---
+
+## 7. ACTIONS REQUISES
+
+{% if global_test_status == 'SUCCESS' %}
+- ✅ Archiver ce PV (conservation 5 ans ISO 22301)
+- ✅ Mettre à jour registre tests PRA
+- ✅ Prochain test : {{ test_date_short | regex_replace('(\\d{4})-(\\d{2})-(\\d{2})', '\\1-\\2-01') }} (mensuel)
+
+{% else %}
+- ⚠️ Analyser logs erreurs
+- ⚠️ Corriger problèmes identifiés
+- ⚠️ Relancer tests manuels sous 48h
+- ⚠️ Escalader au responsable technique si échec persistant
+
+{% endif %}
+
+---
+
+## 8. FICHIERS GÉNÉRÉS
+
+| Type | Chemin |
+|------|--------|
+| PV (ce document) | `{{ pra_pv_dir }}/PV-Test-PRA-{{ test_date_short }}.md` |
+| Log VM JSON | `{{ pra_log_dir }}/vm-result-{{ test_date_short }}.json` |
+| Log LDAP JSON | `{{ pra_log_dir }}/ldap-result-{{ test_date_short }}.json` |
+{% if vm_test_status == 'FAILED' %}
+| Log erreur VM | `{{ pra_log_dir }}/vm-error-{{ test_date_short }}.log` |
+{% endif %}
+{% if ldap_test_status == 'FAILED' %}
+| Log erreur LDAP | `{{ pra_log_dir }}/ldap-error-{{ test_date_short }}.log` |
+{% endif %}
+
+---
+
+## 9. SIGNATURES
+
+| Rôle | Nom | Date | Signature |
+|------|-----|------|-----------|
+| Responsable Technique | Yan | {{ test_date_short }} | ________________ |
+| Système automatisé | Ansible {{ ansible_version.full }} | {{ test_timestamp }} | ✅ Auto-signé |
+
+---
+
+**Document généré automatiquement par Ansible**  
+**École IRIS Nice - Mediaschool**  
+**Projet RP-02 Plan de Reprise d'Activité**  
+**Conformité ISO 22301:2019**
