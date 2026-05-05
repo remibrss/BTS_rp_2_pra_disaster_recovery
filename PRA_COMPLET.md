@@ -1,801 +1,353 @@
-# Plan de Reprise d'Activité (PRA) Complet — École IRIS Nice
-## Infrastructure Linux — Procédures Détaillées
+# Plan de Reprise d'Activité (PRA) — École IRIS Nice
+## Version opérationnelle détaillée et alignée avec le dépôt
 
-**Version :** 2.0 (Linux)  
-**Date :** 7 avril 2026  
+**Version :** 3.1  
+**Date :** 05/05/2026  
 **Auteur :** Rémi BEARS — BTS SIO SISR  
-**État :** VERSION DÉFINITIVE  
+**Statut :** Référence opérationnelle
 
 ---
 
-## RÉSUMÉ EXÉCUTIF
+## Table des matières
 
-### Contexte
-
-L'École IRIS Nice héberge sur un **serveur physique unique Linux (Debian 13 "Trixie")** :
-
-- 15 machines virtuelles KVM (étudiants SISR) représentant plusieurs mois de TP
-- Un annuaire centralisé OpenLDAP (comptes utilisateurs)
-- Un serveur FreeRADIUS (authentification Wi-Fi 802.1X)
-- Services réseau (DNS Bind9, DHCP ISC, partages Samba, supervision Zabbix)
-
-**Aucune redondance matérielle. Aucune sauvegarde documentée.**
-
-En cas de défaillance (disque, carte mère, surtension), l'intégralité des données est menacée sans possibilité de reprise.
-
-### Objectif du PRA
-
-Ce PRA définit :
-
-1. **Les procédures de restauration complètes** pour chaque service critique
-2. **Les scénarios de sinistre** couverts (corruption, panne matérielle, ransomware, sinistre total)
-3. **Les objectifs RPO/RTO** (voir `DEFINITION_RPO_RTO.md`)
-4. **La chaîne de responsabilités** et escalade
-5. **Les commandes exécutables pas-à-pas** pour restauration en urgence
-
-**Public cible :** Yan (responsable technique) — Utilisable seul en situation d'urgence, sans intervention extérieure.
+1. [Objet du PRA](#1-objet-du-pra)  
+2. [Périmètre et hypothèses](#2-périmètre-et-hypothèses)  
+3. [Architecture et services critiques](#3-architecture-et-services-critiques)  
+4. [Objectifs RPO/RTO et priorités](#4-objectifs-rporto-et-priorités)  
+5. [Rôles, responsabilités et escalade](#5-rôles-responsabilités-et-escalade)  
+6. [Scripts validés et conformité dépôt](#6-scripts-validés-et-conformité-dépôt)  
+7. [Déclenchement du PRA](#7-déclenchement-du-pra)  
+8. [Procédures de reprise par service](#8-procédures-de-reprise-par-service)  
+9. [Scénarios d’incident retenus](#9-scénarios-dincident-retenus)  
+10. [Plan de tests PRA](#10-plan-de-tests-pra)  
+11. [Preuves, PV et traçabilité](#11-preuves-pv-et-traçabilité)  
+12. [Critères d’acceptation](#12-critères-dacceptation)  
+13. [Limites actuelles et améliorations prévues](#13-limites-actuelles-et-améliorations-prévues)  
+14. [Documents liés](#14-documents-liés)  
+15. [Sources](#15-sources)
 
 ---
 
-## TABLE DES MATIÈRES
+## 1. Objet du PRA
 
-1. [Chaîne de Responsabilités](#1-chaîne-de-responsabilités)
-2. [Scénarios de Sinistre](#2-scénarios-de-sinistre)
-3. [Procédures de Reprise par Service](#3-procédures-de-reprise-par-service)
-   - 3.1 [Restauration OpenLDAP](#31-restauration-openldap)
-   - 3.2 [Restauration VMs KVM](#32-restauration-vms-kvm)
-   - 3.3 [Restauration FreeRADIUS](#33-restauration-freeradius)
-   - 3.4 [Restauration DNS Bind9](#34-restauration-dns-bind9)
-   - 3.5 [Restauration DHCP ISC](#35-restauration-dhcp-isc)
-   - 3.6 [Restauration Partages Samba](#36-restauration-partages-samba)
-   - 3.7 [Restauration Supervision Zabbix](#37-restauration-supervision-zabbix)
-4. [Scénario 1 : Corruption Base LDAP](#4-scénario-1--corruption-base-ldap)
-5. [Scénario 2 : Panne Disque Dur](#5-scénario-2--panne-disque-dur)
-6. [Scénario 3 : Suppression Accidentelle VM Étudiant](#6-scénario-3--suppression-accidentelle-vm-étudiant)
-7. [Scénario 4 : Ransomware](#7-scénario-4--ransomware)
-8. [Scénario 5 : Sinistre Total (Serveur Détruit)](#8-scénario-5--sinistre-total-serveur-détruit)
-9. [Annexes](#9-annexes)
+Ce document décrit la stratégie de reprise d’activité de l’infrastructure Linux IRIS Nice sur le périmètre présenté en soutenance BTS.
+
+Le PRA a trois objectifs :
+
+1. Rétablir rapidement les services critiques en cas d’incident majeur.
+2. Limiter la perte de données conformément aux objectifs RPO.
+3. Garantir une exécution reproductible par une personne tierce via scripts et procédures documentées.
 
 ---
 
-## 1. Chaîne de Responsabilités
+## 2. Périmètre et hypothèses
 
-### 1.1 Organisation Décisionnelle
+### 2.1 Services couverts
 
-| Niveau | Rôle | Responsable | Délai Intervention | Décisions |
-|--------|------|-------------|-------------------|-----------|
-| **N1** | Détection + Diagnostic | Yan (responsable technique) | Immédiat | Qualifier gravité, activer PRA |
-| **N2** | Validation Restauration | Direction IRIS Nice | 30min | Approuver interruption services, budget urgence |
-| **N3** | Escalade Technique | ESN externe (si N1 bloqué) | 2h | Intervention spécialisée (matériel, expertise Linux) |
+- OpenLDAP
+- VM KVM
+- FreeRADIUS
+- DNS Bind9
+- DHCP ISC
 
-### 1.2 Contacts d'Urgence
+### 2.2 Architecture de continuité
 
-```
-Yan — Responsable Technique
- 📧 yan@iris-nice.fr
- 📞 +33 X XX XX XX XX (portable urgence)
+- SRV-PRA1 (primaire) : `192.168.99.100`
+- SRV-PRA2 (secondaire) : `192.168.99.200`
 
-Direction IRIS Nice
- 📧 direction@iris-nice.fr
- 📞 +33 X XX XX XX XX
+### 2.3 Hypothèses de fonctionnement
 
-ESN Support Linux (Escalade N3)
- 📧 support@esn-partenaire.fr
- 📞 +33 X XX XX XX XX (hotline 24/7)
- 🔑 N° contrat : [À REMPLIR]
-```
-
-### 1.3 Matrice de Décision — Activation PRA
-
-| Impact | Gravité | Décision | Délai Max |
-|--------|---------|----------|----------|
-| **OpenLDAP down** | CRITIQUE | Activation PRA immédiate (Yan) | 0h |
-| **1-3 VMs perdues** | HAUTE | Restauration standard planifiée | 24h |
-| **> 5 VMs perdues** | CRITIQUE | Activation PRA immédiate | 4h |
-| **Serveur physique HS** | CRITIQUE | Activation PRA + Escalade N2/N3 | 0h |
-| **Ransomware détecté** | CRITIQUE | Isolation réseau + PRA + Police | 0h |
+- Les deux nœuds sont joignables sur le réseau management.
+- Les sauvegardes sont disponibles et lisibles.
+- Les scripts du dépôt sont utilisés en priorité.
+- L’activation PRA est pilotée par N1 (Responsable technique).
 
 ---
 
-## 2. Scénarios de Sinistre
+## 3. Architecture et services critiques
 
-### 2.1 Classification des Sinistres
+### 3.1 Principe de fonctionnement
 
-| Type | Probabilité | Impact | Exemple | RTO |
-|------|-------------|--------|---------|-----|
-| **Corruption logicielle** | ÉLEVÉE (1/an) | HAUTE | Base LDAP corrompue, fichier VM défectueux | 2h |
-| **Panne matérielle** | MOYENNE (1/3 ans) | CRITIQUE | Disque HS, carte mère défaillante, alim morte | 8h |
-| **Erreur humaine** | ÉLEVÉE (2/an) | MOYENNE | Suppression accidentelle VM, commande rm -rf | 4h |
-| **Ransomware** | FAIBLE (1/5 ans) | CRITIQUE | Chiffrement fichiers, exigence rançon | 24h |
-| **Sinistre naturel** | TRÈS FAIBLE | CRITIQUE | Incendie, inondation, foudre | 72h |
+En mode nominal, SRV-PRA1 héberge les services actifs.  
+SRV-PRA2 est maintenu prêt pour reprise (bascule).
 
-**Sources statistiques :**
-- Gartner 2024 : 60% pannes serveurs dues disques durs
-- ANSSI 2023 : 1 ETI/5 victime ransomware dans 5 ans
+En mode incident, la priorité est :
 
----
+1. Restaurer l’authentification (OpenLDAP, FreeRADIUS).
+2. Restaurer les VM critiques pédagogiques.
+3. Restaurer les services réseau de support (DNS, DHCP).
 
-## 3. Procédures de Reprise par Service
+### 3.2 Dépendances principales
 
-### 3.1 Restauration OpenLDAP
-
-**RPO :** 4h | **RTO :** 2h  
-**Criticité :** CRITIQUE (bloque FreeRADIUS + Samba)
-
-#### Prérequis
-
-- Serveur Linux fonctionnel (OS Debian/Ubuntu installé)
-- Backup LDIF valide dans `/mnt/backup/ldap/`
-- Paquets : `slapd`, `ldap-utils`
-
-#### Procédure Restauration Complète
-
-```bash
-# === ÉTAPE 1 : Arrêt service LDAP ===
-sudo systemctl stop slapd
-# Durée : 5 secondes
-
-# === ÉTAPE 2 : Vérification backup disponible ===
-ls -lh /mnt/backup/ldap/backup_*.ldif | tail -5
-# Identifier le backup le plus récent valide
-# Exemple : backup_20260407_140000.ldif
-
-# === ÉTAPE 3 : Suppression base corrompue ===
-sudo rm -rf /var/lib/ldap/*
-sudo rm -rf /etc/ldap/slapd.d/*
-# ⚠️ DANGER : Suppression irréversible — S'assurer backup valide AVANT
-
-# === ÉTAPE 4 : Réinitialisation configuration LDAP ===
-sudo dpkg-reconfigure slapd
-# Répondre :
-#  - Domain: iris-nice.local
-#  - Organization: École IRIS Nice
-#  - Admin password: [MOT DE PASSE CONNU]
-#  - Database backend: MDB
-#  - Remove database when purging: No
-
-# === ÉTAPE 5 : Import backup LDIF ===
-BACKUP_FILE=/mnt/backup/ldap/backup_20260407_140000.ldif
-sudo slapadd -F /etc/ldap/slapd.d -n 1 -l $BACKUP_FILE
-# Durée estimée : 2-5 min pour 1000-5000 entrées
-# ⚠️ Erreurs possibles :
-#    - "database already contains entries" → Étape 3 non faite
-#    - "unable to open ldif" → Fichier corrompu, prendre backup J-1
-
-# === ÉTAPE 6 : Permissions ===
-sudo chown -R openldap:openldap /var/lib/ldap
-sudo chown -R openldap:openldap /etc/ldap/slapd.d
-
-# === ÉTAPE 7 : Redémarrage service ===
-sudo systemctl start slapd
-sudo systemctl status slapd
-# Vérifier : "active (running)" en vert
-
-# === ÉTAPE 8 : Test fonctionnel ===
-ldapsearch -x -LLL -H ldap://localhost -b "dc=iris-nice,dc=local" "(uid=*)" uid | head -20
-# Doit afficher liste utilisateurs (étudiants, profs)
-# Si vide → Échec import, vérifier logs /var/log/syslog
-```
-
-#### Validation Restauration
-
-```bash
-# Test 1 : Connexion admin LDAP
-ldapwhoami -x -D "cn=admin,dc=iris-nice,dc=local" -W
-# Entrer password admin → Doit afficher "dn:cn=admin,dc=iris-nice,dc=local"
-
-# Test 2 : Comptage entrées
-ldapsearch -x -LLL -H ldap://localhost -b "dc=iris-nice,dc=local" "(objectClass=*)" | grep "dn:" | wc -l
-# Doit afficher ~100-500 (selon nb utilisateurs)
-
-# Test 3 : Authentification FreeRADIUS (si déjà restauré)
-radtest etudiant1 password123 localhost 0 testing123
-# Doit afficher "Access-Accept"
-```
-
-#### Durée Totale : 30-45 minutes
-
-#### Troubleshooting
-
-| Erreur | Cause | Solution |
-|--------|-------|----------|
-| `slapadd: database already contains entries` | Base non vidée | `rm -rf /var/lib/ldap/*` et recommencer |
-| `unable to open ldif: No such file` | Chemin backup incorrect | Vérifier `ls /mnt/backup/ldap/` |
-| `ldapsearch` vide après import | Import échoué silencieusement | Vérifier `/var/log/syslog` pour erreurs slapadd |
-| Service slapd ne démarre pas | Permissions incorrectes | `chown -R openldap:openldap /var/lib/ldap` |
-
-**Checklist complète :** Voir `PROCEDURE_EXECUTABLE_RESTORE_OPENLDAP.md`
+- FreeRADIUS dépend de l’annuaire LDAP.
+- Les VM peuvent dépendre de DNS/DHCP pour fonctionnement nominal.
+- Les tests de connectivité et d’accès valident la chaîne complète.
 
 ---
 
-### 3.2 Restauration VMs KVM
+## 4. Objectifs RPO/RTO et priorités
 
-**RPO :** 24h | **RTO :** 4h  
-**Criticité :** CRITIQUE
-
-#### Prérequis
-
-- Hyperviseur KVM/libvirt fonctionnel
-- Backups dans `/mnt/backup/vms/` (fichiers .qcow2 + .xml)
-- Espace disque suffisant (40GB/VM)
-
-#### Stratégie Restauration
-
-**Deux méthodes selon type backup :**
-
-1. **Snapshots LVM (rapide, rollback)** → Préféré si panne <24h
-2. **Backups qcow2 complets (lent, sécurisé)** → Si corruption ancienne ou sinistre total
-
-#### Méthode 1 : Rollback Snapshot LVM (RAPIDE — 5 min/VM)
-
-```bash
-# === Vérifier snapshots disponibles ===
-sudo lvs | grep snap
-# Exemple sortie :
-#  vm-etud-01_snap_20260407   vg0  -wi-a----- 5.00g
-#  vm-etud-02_snap_20260407   vg0  -wi-a----- 5.00g
-
-# === Arrêter VM corrompue ===
-sudo virsh shutdown vm-etud-01
-# Attendre 30 sec
-sudo virsh destroy vm-etud-01  # Force si shutdown échoue
-
-# === Restauration snapshot LVM ===
-sudo lvconvert --merge /dev/vg0/vm-etud-01_snap_20260407
-# ⚠️ Le snapshot sera supprimé après merge
-# Durée : 2-5 min selon taille modifs
-
-# === Redémarrage VM ===
-sudo virsh start vm-etud-01
-sudo virsh console vm-etud-01  # Vérifier boot OK
-```
-
-**Avantage :** Restauration quasi-instantanée, VM redémarre avec état J-1.  
-**Limite :** Snapshots sur même disque physique → inutile si disque HS.
-
-#### Méthode 2 : Restauration Backup qcow2 Complet (LENT — 1h/VM)
-
-```bash
-# === Localiser backup VM ===
-ls -lh /mnt/backup/vms/vm-etud-01*
-# Fichiers :
-#  - vm-etud-01.qcow2 (35GB) — Disque VM
-#  - vm-etud-01.xml (2KB) — Définition libvirt
-
-# === Arrêter et désinscrire VM corrompue ===
-sudo virsh destroy vm-etud-01
-sudo virsh undefine vm-etud-01 --remove-all-storage
-# ⚠️ --remove-all-storage SUPPRIME le qcow2 corrompu
-
-# === Copier backup vers stockage VMs ===
-sudo cp /mnt/backup/vms/vm-etud-01.qcow2 /var/lib/libvirt/images/
-# Durée : 10-30 min selon I/O disque (35GB)
-
-# === Réimporter définition VM ===
-sudo virsh define /mnt/backup/vms/vm-etud-01.xml
-
-# === Démarrer VM restaurée ===
-sudo virsh start vm-etud-01
-sudo virsh list --all | grep vm-etud-01
-# Doit afficher "running"
-```
-
-#### Restauration Massive (15 VMs en Parallèle)
-
-```bash
-#!/bin/bash
-# Script restauration toutes VMs — /usr/local/bin/restore-all-vms.sh
-
-for i in $(seq 1 15); do
-  VM="vm-etud-$(printf "%02d" $i)"
-  
-  # Parallélisation (5 VMs max en simultané)
-  (
-    echo "[$(date +%H:%M:%S)] Restauration $VM..."
-    virsh destroy $VM 2>/dev/null
-    virsh undefine $VM --remove-all-storage 2>/dev/null
-    cp /mnt/backup/vms/${VM}.qcow2 /var/lib/libvirt/images/
-    virsh define /mnt/backup/vms/${VM}.xml
-    virsh start $VM
-    echo "[$(date +%H:%M:%S)] $VM OK"
-  ) &
-  
-  # Limiter à 5 processus parallèles
-  if (( $i % 5 == 0 )); then
-    wait
-  fi
-done
-
-wait
-echo "Toutes les VMs restaurées."
-```
-
-**Durée totale :** 3-4h (selon I/O disque et CPU)
-
-#### Validation Restauration
-
-```bash
-# Test connectivité SSH VM
-for i in $(seq 1 15); do
-  VM="vm-etud-$(printf "%02d" $i)"
-  virsh domifaddr $VM  # Afficher IP VM
-  # Tester SSH : ssh etudiant@192.168.10.XX
-done
-
-# Vérifier état libvirt
-sudo virsh list --all
-# Toutes VMs doivent être "running"
-```
-
-**Checklist complète :** Voir `PROCEDURE_EXECUTABLE_RESTORE_VM_KVM.md`
+| Service | Priorité | RPO cible | RTO cible | Justification |
+|---------|----------|-----------|-----------|---------------|
+| OpenLDAP | P1 | 4h | 2h | Authentification centrale |
+| VM KVM | P1 | 24h | 4h | Continuité pédagogique |
+| FreeRADIUS | P1 | 24h | 2h | Accès réseau utilisateurs |
+| DNS Bind9 | P2 | 7j | 1h | Résolution noms |
+| DHCP ISC | P2 | 7j | 1h | Attribution IP |
 
 ---
 
-### 3.3 Restauration FreeRADIUS
+## 5. Rôles, responsabilités et escalade
 
-**RPO :** 24h | **RTO :** 2h  
-**Criticité :** CRITIQUE (Wi-Fi 802.1X)
+| Niveau | Rôle | Responsable | Délai d’action |
+|--------|------|-------------|----------------|
+| N1 | Détection, diagnostic, exécution PRA | Yan | Immédiat |
+| N2 | Validation métier, communication | Direction IRIS Nice | 30 min |
+| N3 | Escalade expertise (si blocage) | Support externe | 2h |
 
-```bash
-# === ÉTAPE 1 : Arrêt service ===
-sudo systemctl stop freeradius
+### 5.1 Règle d’escalade
 
-# === ÉTAPE 2 : Restauration configs ===
-sudo rsync -av --delete /mnt/backup/radius/ /etc/freeradius/3.0/
+Escalade N3 déclenchée si :
 
-# === ÉTAPE 3 : Vérification config ===
-sudo freeradius -X  # Mode debug
-# Chercher "Ready to process requests" → Config OK
-# Ctrl+C pour arrêter debug
-
-# === ÉTAPE 4 : Redémarrage service ===
-sudo systemctl start freeradius
-sudo systemctl status freeradius
-
-# === ÉTAPE 5 : Test auth RADIUS ===
-radtest etudiant1 password123 localhost 0 testing123
-# Réponse attendue : "Access-Accept"
-```
-
-**Durée :** 15 minutes
+- impossibilité de restaurer un service P1 dans la moitié du RTO,
+- corruption des sauvegardes de référence,
+- incident simultané sur les deux nœuds.
 
 ---
 
-### 3.4 Restauration DNS Bind9
+## 6. Scripts validés et conformité dépôt
 
-**RPO :** 7j | **RTO :** 1h
+### 6.1 Scripts présents et utilisables
 
-```bash
-# === Restauration configs DNS ===
-sudo systemctl stop named
-sudo rsync -av --delete /mnt/backup/dns/ /etc/bind/
-sudo chown -R bind:bind /etc/bind
-sudo systemctl start named
+- `scripts/run_pra_ansible_tests.sh`
+- `scripts/restore_pra_services.sh`
+- `scripts/run_pra_ha_setup.sh`
+- `scripts/run_pra_ha_failover_test.sh`
+- `scripts/run_pra_local_tests.sh` (wrapper)
 
-# === Test résolution DNS ===
-dig @localhost iris-nice.local
-# Doit retourner IP serveur DNS
-nslookup serveur.iris-nice.local localhost
-```
+### 6.2 Matrice de correspondance
 
-**Durée :** 10 minutes
+| Besoin opérationnel | Script | Statut |
+|---------------------|--------|--------|
+| Test PRA local VM + LDAP + PV | `run_pra_ansible_tests.sh` | Disponible |
+| Restauration ciblée `vm` / `ldap` / `all` | `restore_pra_services.sh` | Disponible |
+| Mise en place HA 2 nœuds | `run_pra_ha_setup.sh` | Disponible |
+| Test de bascule primaire/secondaire | `run_pra_ha_failover_test.sh` | Disponible |
+| Compatibilité ancien flux local | `run_pra_local_tests.sh` | Disponible |
 
----
+### 6.3 Consigne
 
-### 3.5 Restauration DHCP ISC
-
-**RPO :** 7j | **RTO :** 1h
-
-```bash
-# === Restauration config DHCP ===
-sudo systemctl stop isc-dhcp-server
-sudo rsync -av /mnt/backup/dhcp/ /etc/dhcp/
-sudo systemctl start isc-dhcp-server
-
-# === Test allocation DHCP ===
-sudo tail -f /var/log/syslog | grep DHCPACK
-# Connecter nouveau poste → Doit afficher attribution IP
-```
-
-**Durée :** 10 minutes
+Les procédures du PRA doivent référencer uniquement ces scripts.  
+Tout script non présent dans le dépôt n’est pas retenu dans l’exécution officielle.
 
 ---
 
-### 3.6 Restauration Partages Samba
+## 7. Déclenchement du PRA
 
-**RPO :** 24h | **RTO :** 8h
+### 7.1 Conditions de déclenchement
 
-```bash
-# === Restauration données Samba ===
-sudo systemctl stop smbd nmbd
-sudo rsync -av --delete /mnt/backup/samba/ /srv/samba/partages/
-sudo chown -R root:users /srv/samba/partages/
-sudo chmod -R 770 /srv/samba/partages/
+Activation PRA si au moins un critère :
 
-# === Restauration config Samba ===
-sudo rsync -av /mnt/backup/samba-config/ /etc/samba/
-sudo systemctl start smbd nmbd
+1. Service P1 indisponible au-delà de 10 minutes.
+2. Suppression/corruption d’une VM critique.
+3. Perte du nœud primaire.
+4. Échec de redémarrage standard après diagnostic initial.
 
-# === Test accès partages ===
-smbclient -L localhost -U etudiant1
-# Doit lister partages "Cours", "TP", "Projets"
-```
+### 7.2 Processus de déclenchement
 
-**Durée :** 2 heures (selon volume données)
+1. N1 qualifie l’incident.
+2. N1 ouvre une fiche d’incident (horodatage, impact, périmètre).
+3. N1 décide activation PRA.
+4. N2 est informé.
+5. Exécution du runbook de reprise.
 
 ---
 
-### 3.7 Restauration Supervision Zabbix
+## 8. Procédures de reprise par service
 
-**RPO :** 7j | **RTO :** 24h
+## 8.1 OpenLDAP (P1)
 
-```bash
-# === Restauration DB Zabbix ===
-sudo systemctl stop zabbix-server
-mysql -u root -p -e "DROP DATABASE zabbix; CREATE DATABASE zabbix CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;"
-mysql -u root -p zabbix < /mnt/backup/zabbix/zabbix_db.sql
+**Référence détaillée :** `PROCEDURE_EXECUTABLE_RESTORE_OPENLDAP.md`
 
-# === Restauration configs ===
-sudo rsync -av /mnt/backup/zabbix-config/ /etc/zabbix/
-sudo systemctl start zabbix-server zabbix-agent
+### Objectif
 
-# === Test interface web ===
-curl http://localhost/zabbix
-```
+Rétablir l’annuaire et valider l’authentification.
 
-**Durée :** 4 heures
+### Étapes minimales
 
----
+1. Arrêter `slapd`.
+2. Restaurer depuis LDIF valide.
+3. Corriger permissions.
+4. Redémarrer `slapd`.
+5. Tester (`ldapsearch`, `ldapwhoami`).
 
-## 4. Scénario 1 : Corruption Base LDAP
+### Validation
 
-### Contexte
+- `systemctl is-active slapd` = `active`
+- Entrées LDAP attendues accessibles
 
-**Date :** Mercredi 10h15  
-**Incident :** Commande `ldapmodify` avec fichier LDIF corrompu → Base OpenLDAP illisible  
-**Impact :** Authentification Wi-Fi impossible (FreeRADIUS bloqué), Samba inaccessible
+## 8.2 VM KVM (P1)
 
-### Chronologie
+**Référence détaillée :** `PROCEDURE_EXECUTABLE_RESTORE_VM_KVM.md`
 
-| Heure | Action | Responsable |
-|-------|--------|-------------|
-| 10h15 | Erreur LDAP détectée (logs syslog) | Yan |
-| 10h20 | Tentative restart slapd → Échec | Yan |
-| 10h25 | **Activation PRA** — Restauration LDAP | Yan |
-| 10h30 | Arrêt slapd, suppression base corrompue | Yan |
-| 10h35 | Import backup LDIF 06h00 (RPO 4h15) | Yan |
-| 10h50 | Redémarrage slapd + tests ldapsearch | Yan |
-| 10h55 | Test auth FreeRADIUS → OK | Yan |
-| 11h00 | **Service rétabli** — Communication équipe | Yan |
+### Objectif
 
-### Perte de Données
+Restaurer une VM à partir des backups `.qcow2` + `.xml`.
 
-- **Comptes créés entre 06h00 et 10h15** → Perdus (4h15 < RPO 4h)
-- 2 nouveaux étudiants inscrits 09h00 → **Re-création manuelle**
+### Étapes minimales
 
-### Décision Post-Incident
+1. Arrêter/retirer la VM impactée.
+2. Restaurer `.qcow2`.
+3. Réimporter `.xml`.
+4. Démarrer VM.
+5. Vérifier état et accès.
 
-RPO 4h justifié → Incident traité en 45 min (RTO 2h respecté).  
-**Recommandation :** Ajouter backup incrémental midi (RPO 6h → 3h) si inscriptions fréquentes.
+### Validation
 
----
+- VM visible dans `virsh list --all`
+- VM `running`
 
-## 5. Scénario 2 : Panne Disque Dur
+## 8.3 FreeRADIUS (P1)
 
-### Contexte
+### Objectif
 
-**Date :** Vendredi 17h30  
-**Incident :** Disque RAID 1 — Disque 1 défaillant (SMART errors), Disque 2 miroir OK  
-**Impact :** Serveur opérationnel temporairement (RAID dégradé)
+Rétablir le service d’authentification réseau.
 
-### Procédure
+### Étapes minimales
 
-```bash
-# === Vérification état RAID ===
-cat /proc/mdstat
-# md0 : active raid1 sdb1[1] (degraded)  ← 1 disque seulement
+1. Arrêter `freeradius`.
+2. Restaurer la configuration.
+3. Redémarrer.
+4. Tester via `radtest`.
 
-# === Commande disque neuf (délai 24-48h) ===
-# Modèle identique : WD Red 4TB (ZA4000NM0000)
+### Validation
 
-# === Remplacement disque physique ===
-# 1. Arrêt serveur propre
-sudo shutdown -h now
-# 2. Remplacement physique disque défaillant
-# 3. Redémarrage serveur
+- Service actif
+- Réponse d’authentification conforme
 
-# === Reconstruction RAID ===
-sudo mdadm --manage /dev/md0 --add /dev/sda1
-# Durée reconstruction : 4-8h pour 4TB
-cat /proc/mdstat  # Suivre progression [=====>...] 45%
-```
+## 8.4 DNS Bind9 (P2)
 
-**RTO :** 8h (délai livraison disque + reconstruction)  
-**Pas de perte données** (RAID miroir)
+### Étapes minimales
+
+1. Restaurer la configuration DNS.
+2. Redémarrer `named`.
+3. Vérifier résolution (`dig`, `nslookup`).
+
+## 8.5 DHCP ISC (P2)
+
+### Étapes minimales
+
+1. Restaurer `dhcpd.conf`.
+2. Redémarrer `isc-dhcp-server`.
+3. Vérifier baux et logs.
 
 ---
 
-## 6. Scénario 3 : Suppression Accidentelle VM Étudiant
+## 9. Scénarios d’incident retenus
 
-### Contexte
+### 9.1 Corruption LDAP
 
-**Date :** Mardi 14h00  
-**Incident :** Yan supprime `vm-etud-03` par erreur (commande `virsh undefine --remove-all-storage`)  
-**Impact :** 1 étudiant bloqué pour TP réseau
+- Symptôme : authentification KO.
+- Action : runbook LDAP.
+- Fin : authentification validée.
 
-### Procédure
+### 9.2 Suppression accidentelle VM
 
-```bash
-# === Restauration snapshot LVM (si <24h) ===
-sudo lvconvert --merge /dev/vg0/vm-etud-03_snap_20260407
-sudo virsh define /mnt/backup/vms/vm-etud-03.xml
-sudo virsh start vm-etud-03
+- Symptôme : VM absente/libvirt KO.
+- Action : restauration VM.
+- Fin : VM bootée et testée.
 
-# === Test connectivité ===
-virsh domifaddr vm-etud-03
-ssh etudiant3@192.168.10.13
-```
+### 9.3 Panne du primaire
 
-**Durée restauration :** 10 minutes  
-**Perte données :** Travail après snapshot J-1 (acceptable pour TP)
+- Symptôme : SRV-PRA1 indisponible.
+- Action : bascule vers SRV-PRA2.
+- Fin : services critiques joignables.
 
----
+### 9.4 Échec de bascule
 
-## 7. Scénario 4 : Ransomware
-
-### Contexte
-
-**Date :** Jeudi 03h00 (nuit)  
-**Incident :** Ransomware chiffre `/srv/samba/partages/` + `/var/lib/libvirt/images/`  
-**Vecteur :** Email phishing prof → Exécution malware sur poste Windows connecté Samba
-
-### Procédure
-
-#### Phase 1 : Isolation (15 min)
-
-```bash
-# === Déconnexion réseau serveur ===
-sudo ip link set eth0 down
-# OU débrancher câble réseau physique
-
-# === Arrêt services exposés ===
-sudo systemctl stop smbd nmbd freeradius apache2 zabbix-server
-
-# === Analyse forensique ===
-sudo find / -name "*.encrypted" -o -name "README_RANSOM.txt" | tee /root/ransom-files.txt
-ls -lah /srv/samba/partages/  # Vérifier chiffrement
-```
-
-#### Phase 2 : Restauration (24h)
-
-```bash
-# === Restauration partages Samba ===
-sudo rsync -av --delete /mnt/backup/samba/ /srv/samba/partages/
-# Si backup externe cloud → Télécharger depuis Backblaze/AWS S3
-
-# === Restauration VMs (si chiffrées) ===
-# Suivre procédure 3.2 — Restauration 15 VMs qcow2
-
-# === Réinstallation OS si serveur compromis ===
-# Démarrer sur clé USB Ubuntu Server → Réinstall propre
-# Restaurer tous services (OpenLDAP, RADIUS, VMs...)
-```
-
-#### Phase 3 : Sécurisation
-
-```bash
-# === Mise à jour système ===
-sudo apt update && sudo apt full-upgrade -y
-
-# === Scan antivirus ===
-sudo apt install clamav
-sudo freshclam  # Mise à jour signatures
-sudo clamscan -r /srv/samba/partages/ --infected --remove
-
-# === Audit logs ===
-sudo grep -i "failed password" /var/log/auth.log
-# Identifier point entrée ransomware
-```
-
-**Durée totale :** 24h (RTO respecté)  
-**Perte données :** Dernières 24h si backup quotidien
-
-### Prévention
-
-- **Snapshots immutables** : Backup externe cloud read-only (Backblaze B2)
-- **Segmentation réseau** : VLANs (voir RP-01) limitent propagation
-- **Formation utilisateurs** : Sensibilisation phishing
-- **ClamAV sur Samba** : Scan temps réel partages
+- Symptôme : VIP non reprise.
+- Action : diagnostic keepalived, revalidation de configuration, escalade N3 si dépassement.
 
 ---
 
-## 8. Scénario 5 : Sinistre Total (Serveur Détruit)
+## 10. Plan de tests PRA
 
-### Contexte
+### 10.1 Campagnes prévues
 
-**Date :** Dimanche 22h00  
-**Incident :** Incendie local serveur → Serveur physique détruit  
-**Impact :** Perte totale infrastructure sur site
+| Fréquence | Test | Cible |
+|-----------|------|-------|
+| Mensuel | Restauration VM | VM KVM |
+| Trimestriel | Restauration annuaire | OpenLDAP |
+| Trimestriel | Test bascule | SRV-PRA1/SRV-PRA2 |
 
-### Hypothèse Clé
+### 10.2 Critères minimum d’un test valide
 
-**Backup externalisé obligatoire** → Cloud Backblaze B2 ou AWS S3 Glacier  
-Sinon : Pas de restauration possible.
-
-### Procédure
-
-#### Phase 1 : Provisionnement Serveur Temporaire (4h)
-
-**Option A : VM Cloud (Recommandé urgence)**
-
-```bash
-# === Créer VM AWS EC2 ===
-# Instance : t3.large (2vCPU, 8GB RAM, 500GB SSD)
-# OS : Debian 13 ou Ubuntu Server 22.04 LTS
-# Coût : ~80€/semaine
-
-# === Installation services ===
-sudo apt update && sudo apt install -y slapd ldap-utils freeradius \
-  isc-dhcp-server bind9 samba qemu-system-x86 libvirt-daemon-system libvirt-clients
-```
-
-**Option B : Serveur Physique Occasion (Délai 48h)**
-
-- HP ProLiant DL380 G9 reconditionné : 800€
-- Installation Ubuntu Server 22.04 LTS
-
-#### Phase 2 : Restauration Services (48h)
-
-```bash
-# === Téléchargement backups cloud ===
-aws s3 sync s3://iris-nice-backups/latest/ /mnt/restore/
-# OU
-b2 sync b2://iris-nice-backups/latest/ /mnt/restore/
-
-# === Restauration ordre de dépendance ===
-# 1. DNS Bind9 (1h)
-sudo rsync -av /mnt/restore/dns/ /etc/bind/
-sudo systemctl restart named
-
-# 2. DHCP (1h)
-sudo rsync -av /mnt/restore/dhcp/ /etc/dhcp/
-sudo systemctl restart isc-dhcp-server
-
-# 3. OpenLDAP (2h)
-sudo slapadd -F /etc/ldap/slapd.d -n 1 -l /mnt/restore/ldap/backup.ldif
-sudo systemctl restart slapd
-
-# 4. FreeRADIUS (30min)
-sudo rsync -av /mnt/restore/radius/ /etc/freeradius/3.0/
-sudo systemctl restart freeradius
-
-# 5. VMs KVM (24h)
-for vm in /mnt/restore/vms/*.qcow2; do
-  cp $vm /var/lib/libvirt/images/
-done
-# Restaurer définitions XML + démarrer VMs
-
-# 6. Samba (4h)
-sudo rsync -av /mnt/restore/samba/ /srv/samba/partages/
-sudo systemctl restart smbd nmbd
-```
-
-#### Phase 3 : Validation et Bascule (4h)
-
-```bash
-# === Tests connectivité ===
-ldapsearch -x -LLL -b "dc=iris-nice,dc=local"
-radtest etudiant1 password localhost 0 testing123
-dig @localhost iris-nice.local
-virsh list --all
-
-# === Bascule DNS public ===
-# Modifier IP publique dns.iris-nice.fr → IP VM cloud/nouveau serveur
-```
-
-**Durée totale :** 72h (RTO limite)  
-**Coût urgence :** 500€ (VM cloud 1 mois + transfert données)
+1. Horodatage début/fin.
+2. Commandes exécutées.
+3. Résultat attendu vs observé.
+4. Conclusion (validé / à corriger).
+5. Signature de validation.
 
 ---
 
-## 9. Annexes
+## 11. Preuves, PV et traçabilité
 
-### Annexe A : Commandes Backup Automatisées
+### 11.1 Références PV
 
-**Script backup global :** `/usr/local/bin/backup-all.sh`
+- `PV_TESTS_RESTAURATION.md`
+- `PV-Test-VM-20260407-RBEARS.md`
 
-```bash
-#!/bin/bash
-# Backup quotidien toutes infrastructures
+### 11.2 Règle documentaire
 
-DATE=$(date +%Y%m%d_%H%M%S)
-BACKUP_ROOT=/mnt/backup
-
-# 1. OpenLDAP (4h)
-slapcat -n 1 -l $BACKUP_ROOT/ldap/backup_${DATE}.ldif
-
-# 2. VMs (snapshots LVM quotidiens)
-for vm in $(virsh list --name --all); do
-  lvcreate -L5G -s -n ${vm}_snap_$(date +%Y%m%d) /dev/vg0/${vm}
-done
-
-# 3. Configs services
-rsync -av /etc/freeradius/3.0/ $BACKUP_ROOT/radius/
-rsync -av /etc/bind/ $BACKUP_ROOT/dns/
-rsync -av /etc/dhcp/ $BACKUP_ROOT/dhcp/
-rsync -av /etc/samba/ $BACKUP_ROOT/samba-config/
-
-# 4. Partages Samba
-rsync -av /srv/samba/partages/ $BACKUP_ROOT/samba/
-
-# 5. Envoi cloud (optionnel)
-# b2 sync /mnt/backup/ b2://iris-nice-backups/
-
-# 6. Notification Zabbix (RP-03)
-if [ $? -eq 0 ]; then
-  echo "Backup OK $(date)" | logger -t backup
-else
-  echo "Backup FAILED $(date)" | logger -p user.err -t backup
-fi
-```
-
-**Cron quotidien 23h00 :**
-
-```cron
-0 23 * * * /usr/local/bin/backup-all.sh >> /var/log/backup.log 2>&1
-```
-
-### Annexe B : Checklist Pré-Restauration
-
-Avant toute restauration, vérifier :
-
-- [ ] Backup valide disponible (vérifier intégrité fichier, date récente)
-- [ ] Espace disque suffisant (restauration VMs = 600GB minimum)
-- [ ] Services dépendants arrêtés (ex : arrêter FreeRADIUS avant restaurer LDAP)
-- [ ] Communication équipe/direction (interruption service annoncée)
-- [ ] Documentation procédure imprimée (si serveur down = pas accès wiki)
-
-### Annexe C : Tests Restauration Planifiés
-
-| Fréquence | Test | Durée | Responsable |
-|-----------|------|-------|-------------|
-| **Mensuel** | Restauration 1 VM test (vm-test-restore) | 1h | Yan |
-| **Trimestriel** | Restauration OpenLDAP sur serveur test | 2h | Yan |
-| **Annuel** | Test sinistre total (VM cloud) | 1 journée | Yan + ESN |
-
-**PV tests :** Voir `PV_TESTS_RESTAURATION.md`
-
-### Annexe D : Indicateurs Performance PRA
-
-| KPI | Objectif | Mesure |
-|-----|----------|--------|
-| **Taux respect RTO** | ≥ 95% | Chronomètre restaurations réelles |
-| **Succès backups quotidiens** | 100% | Monitoring Zabbix (RP-03) |
-| **Durée restauration LDAP** | ≤ 2h | Moyenne tests trimestriels |
-| **Disponibilité services critiques** | ≥ 99,5% | Uptime annual |
+Chaque exécution de test PRA ou de bascule produit un PV archivé.  
+Le PV doit permettre à un tiers de reproduire le test.
 
 ---
 
-## VALIDATION ET APPROBATION
+## 12. Critères d’acceptation
 
-| Rôle | Nom | Date | Signature |
-|------|-----|------|-----------|
-| Auteur PRA | Rémi BEARS | 07/04/2026 | _____________ |
-| Responsable Technique | Yan | ___/___/2026 | _____________ |
-| Direction IRIS Nice | _____________ | ___/___/2026 | _____________ |
+Le PRA est accepté si :
 
----
-
-**Document confidentiel — Diffusion restreinte**  
-**Version 2.0 — Ne pas diffuser hors cadre IRIS Nice**
+1. Les scripts du dépôt couvrent les besoins de reprise.
+2. Les services P1 sont restaurables dans les objectifs RTO/RPO.
+3. La bascule primaire/secondaire est démontrée.
+4. Les preuves de test sont complètes et exploitables.
 
 ---
 
-## Sources et Références
+## 13. Limites actuelles et améliorations prévues
 
-- **ANSSI** : Guide PRA/PCA 2018
-- **ISO 22301:2019** : Business Continuity Management
-- **OpenLDAP** : Administrator's Guide — Backup & Restore
-- **KVM/libvirt** : Virtualization Deployment Guide (Red Hat)
-- **ITIL v4** : Service Continuity Management
-- **Gartner** : Disaster Recovery Best Practices (2024)
+### 13.1 Limites
+
+- Dépendance à la qualité des sauvegardes existantes.
+- Validation encore limitée à des campagnes locales.
+- Nécessité de formaliser davantage le failback standardisé.
+
+### 13.2 Améliorations prévues
+
+1. Renforcer la réplication LDAP inter-nœuds.
+2. Étendre les scénarios de tests automatiques.
+3. Ajouter un PV standard dédié aux tests de bascule HA.
+4. Industrialiser la revue périodique des RPO/RTO.
+
+---
+
+## 14. Documents liés
+
+1. `NOTE_DE_CADRAGE_PRA.md`
+2. `INVENTAIRE_ACTIFS_CRITIQUES.md`
+3. `DEFINITION_RPO_RTO.md`
+4. `PROCEDURE_EXECUTABLE_RESTORE_OPENLDAP.md`
+5. `PROCEDURE_EXECUTABLE_RESTORE_VM_KVM.md`
+6. `PV_TESTS_RESTAURATION.md`
+7. `PV-Test-VM-20260407-RBEARS.md`
+
+---
+
+## 15. Sources
+
+- ANSSI — Guides PRA/PCA
+- ISO 22301
+- Documentation OpenLDAP
+- Documentation libvirt/KVM
+- ITIL v4 (continuité de service)

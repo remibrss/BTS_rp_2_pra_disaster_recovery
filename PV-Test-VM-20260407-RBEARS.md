@@ -14,6 +14,15 @@
 
 ---
 
+## Encadré présentation jury
+
+- Nature du test : restauration complète d’une VM KVM après suppression totale.
+- Résultat principal : restauration en 16 secondes.
+- Conclusion : objectif RTO (4h) respecté avec marge très élevée.
+- Preuve associée : commandes exécutées, sorties `virsh`, et tableau de résultats.
+
+---
+
 ## Objectif Test
 
 Valider restauration rapide VM KVM via copie backup qcow2 + réimport XML.  
@@ -41,26 +50,26 @@ Disque actuel (689 MB) > backup (684 MB) → VM a tourné depuis backup → Pert
 
 **Étape destructive :**
 
-1. ✅ Arrêt VM [23h21:14] → `sudo virsh destroy vm-test-01` — OK (déjà arrêtée)
-2. ✅ Suppression VM complète [23h21:14] → `sudo virsh undefine vm-test-01 --remove-all-storage` — OK
+1.  Arrêt VM [23h21:14] → `sudo virsh destroy vm-test-01` — OK (déjà arrêtée)
+2.  Suppression VM complète [23h21:14] → `sudo virsh undefine vm-test-01 --remove-all-storage` — OK
 
 **Vérification sinistre :**
 
 ```bash
 # Vérification 1 : VM disparue de libvirt
 remss@pra-test:~$ sudo virsh list --all | grep vm-test-01
-# (aucun résultat) ✅
+# (aucun résultat) 
 
 # Vérification 2 : Disque qcow2 supprimé
 remss@pra-test:~$ sudo ls /var/lib/libvirt/images/vm-test-01.qcow2
 ls: cannot access '/var/lib/libvirt/images/vm-test-01.qcow2': No such file or directory
-# ✅ Disque supprimé
+#  Disque supprimé
 ```
 
 **État après sinistre :**  
-- VM `vm-test-01` : ❌ Disparue (non listée dans `virsh list --all`)
-- Disque qcow2 : ❌ Supprimé (`/var/lib/libvirt/images/` vide)
-- Définition XML : ❌ Supprimée (libvirt ne connaît plus la VM)
+- VM `vm-test-01` :  Disparue (non listée dans `virsh list --all`)
+- Disque qcow2 :  Supprimé (`/var/lib/libvirt/images/` vide)
+- Définition XML :  Supprimée (libvirt ne connaît plus la VM)
 
 ### Phase 3 : Restauration (16 sec — 23h21:14-23h21:30)
 
@@ -71,9 +80,9 @@ ls: cannot access '/var/lib/libvirt/images/vm-test-01.qcow2': No such file or di
 
 **Étapes réalisées :**
 
-1. ✅ Copie disque qcow2 [23h21:15] → `sudo cp /mnt/backup/vms/vm-test-01.qcow2 /var/lib/libvirt/images/` — OK (684 MB copié en ~10 sec)
-2. ✅ Application permissions [23h21:25] → `sudo chown libvirt-qemu:kvm` + `chmod 600` — OK
-3. ✅ Réimport définition XML [23h21:27] → `sudo virsh define /mnt/backup/vms/vm-test-01.xml` — OK
+1.  Copie disque qcow2 [23h21:15] → `sudo cp /mnt/backup/vms/vm-test-01.qcow2 /var/lib/libvirt/images/` — OK (684 MB copié en ~10 sec)
+2.  Application permissions [23h21:25] → `sudo chown libvirt-qemu:kvm` + `chmod 600` — OK
+3.  Réimport définition XML [23h21:27] → `sudo virsh define /mnt/backup/vms/vm-test-01.xml` — OK
 
 **Commandes exécutées (exactes) :**
 
@@ -106,11 +115,11 @@ Aucune. Procédure exécutée sans erreur.
 
 **Tests fonctionnels :**
 
-- [x] Test 1 : VM visible dans libvirt → ✅ **OK** (`virsh list --all` affiche `vm-test-01 shut off`)
-- [x] Test 2 : Disque qcow2 restauré → ✅ **OK** (684 MB présent dans `/var/lib/libvirt/images/`)
-- [x] Test 3 : Démarrage VM → ✅ **OK** (`virsh start vm-test-01` réussit)
-- [x] Test 4 : VM active → ✅ **OK** (`virsh list` affiche `vm-test-01 running`)
-- [x] Test 5 : Infos VM correctes → ✅ **OK** (RAM 512 MB, 1 vCPU, état running)
+- [x] Test 1 : VM visible dans libvirt →  **OK** (`virsh list --all` affiche `vm-test-01 shut off`)
+- [x] Test 2 : Disque qcow2 restauré →  **OK** (684 MB présent dans `/var/lib/libvirt/images/`)
+- [x] Test 3 : Démarrage VM →  **OK** (`virsh start vm-test-01` réussit)
+- [x] Test 4 : VM active →  **OK** (`virsh list` affiche `vm-test-01 running`)
+- [x] Test 5 : Infos VM correctes →  **OK** (RAM 512 MB, 1 vCPU, état running)
 
 **Captures logs :**
 
@@ -153,14 +162,14 @@ Domain 'vm-test-01' destroyed
 
 | Critère | Objectif | Résultat | Statut |
 |---------|----------|----------|--------|
-| **RTO respecté** | ≤ 4h (14,400 sec) | **16 sec** | ✅ OK (**99.89% sous objectif**) |
-| **RPO respecté** | ≤ 24h | Backup 21h48 (1h30 avant test) | ✅ OK |
-| **Intégrité disque** | 684 MB | 684 MB restauré | ✅ OK (100%) |
-| **VM bootable** | Démarrage OK | Running | ✅ OK |
-| **Configuration VM** | RAM/CPU OK | 512 MB / 1 vCPU | ✅ OK |
-| **Perte données** | Travail post-backup | 5 MB (23h21 vs 21h48) | ✅ OK (conforme RPO) |
+| **RTO respecté** | ≤ 4h (14,400 sec) | **16 sec** |  OK (**99.89% sous objectif**) |
+| **RPO respecté** | ≤ 24h | Backup 21h48 (1h30 avant test) |  OK |
+| **Intégrité disque** | 684 MB | 684 MB restauré |  OK (100%) |
+| **VM bootable** | Démarrage OK | Running |  OK |
+| **Configuration VM** | RAM/CPU OK | 512 MB / 1 vCPU |  OK |
+| **Perte données** | Travail post-backup | 5 MB (23h21 vs 21h48) |  OK (conforme RPO) |
 
-**Synthèse :** ✅ **TEST VALIDÉ**
+**Synthèse :**  **TEST VALIDÉ**
 
 Restauration VM via backup qcow2 **extrêmement rapide** (16 sec vs RTO 4h = **900x plus rapide**).  
 Aucun problème technique. Procédure simple et efficace.
@@ -177,10 +186,10 @@ Aucune action corrective nécessaire. Procédure fonctionnelle et optimale.
 
 ### Observations Positives
 
-- ✅ **Simplicité** : 3 commandes seulement (cp + chown + virsh define)
-- ✅ **Rapidité** : 16 sec pour 684 MB (copie disque = goulot)
-- ✅ **Fiabilité** : 100% réussite, aucune erreur
-- ✅ **Reproductibilité** : Script `backup-vms.sh` automatise backups quotidiens
+-  **Simplicité** : 3 commandes seulement (cp + chown + virsh define)
+-  **Rapidité** : 16 sec pour 684 MB (copie disque = goulot)
+-  **Fiabilité** : 100% réussite, aucune erreur
+-  **Reproductibilité** : Script `backup-vms.sh` automatise backups quotidiens
 
 ### Optimisations Possibles (Hors Scope Test)
 
@@ -193,8 +202,8 @@ Aucune action corrective nécessaire. Procédure fonctionnelle et optimale.
   - RTO total : 16 sec → **9 sec**
 
 - [ ] **Snapshots LVM** : Alternative pour rollback quasi-instantané (<5 sec)
-  - Nécessite LVM sur serveur production (actuellement ext4)
-  - À évaluer lors migration infrastructure
+  - Applicable si stockage production configuré en LVM
+  - Si stockage ext4 simple, conserver la méthode backup qcow2 comme référence
 
 ### Mise à Jour Documentation
 
@@ -266,3 +275,4 @@ Aucune action corrective nécessaire. Procédure fonctionnelle et optimale.
 
 **PV conservé 5 ans — Conformité ISO 22301 clause 8.6**  
 **Fichier :** `PV-Test-VM-20260407-RBEARS.md`
+

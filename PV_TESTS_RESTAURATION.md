@@ -9,12 +9,26 @@
 
 ## TABLE DES MATIÈRES
 
+0. [Lecture recommandée (jury BTS)](#0-lecture-recommandée-jury-bts)
 1. [Calendrier Tests Planifiés](#1-calendrier-tests-planifiés)
 2. [Template PV Test Restauration](#2-template-pv-test-restauration)
 3. [PV Test #1 : Restauration VM KVM (vm-test-restore)](#3-pv-test-1--restauration-vm-kvm)
 4. [PV Test #2 : Restauration OpenLDAP (Serveur Test)](#4-pv-test-2--restauration-openldap)
 5. [PV Test #3 : Test Sinistre Total (VM Cloud)](#5-pv-test-3--test-sinistre-total-vm-cloud)
 6. [Suivi Tests et KPI](#6-suivi-tests-et-kpi)
+7. [Archivage PV](#7-archivage-pv)
+8. [Sources et traçabilité](#8-sources-et-traçabilité)
+
+---
+
+## 0. Lecture recommandée (jury BTS)
+
+Pour démontrer la validité du PRA rapidement :
+
+1. Lire le résumé du test VM (section 3).
+2. Lire le PV OpenLDAP (section 4).
+3. Lire le tableau de suivi KPI (section 6.1 et 6.2).
+4. Vérifier les signatures et l’archivage (section 7).
 
 ---
 
@@ -37,20 +51,9 @@
 | **Novembre** | Mensuel VM | 1 VM étudiant | 1h | Yan |
 | **Décembre** | Mensuel VM + **Trimestriel LDAP** | VM + OpenLDAP | 3h | Yan |
 
-### 1.2 Rappels Automatisés
+### 1.2 Suivi des tests (manuel)
 
-**Cron rappels :** `/etc/cron.d/pra-test-reminders`
-
-```cron
-# Rappel test VM mensuel (1er de chaque mois, 09h00)
-0 9 1 * * root echo "RAPPEL : Test PRA mensuel (restauration VM) à planifier" | mail -s "PRA Test Mensuel" yan@iris-nice.fr
-
-# Rappel test LDAP trimestriel (1er mars/juin/sept/dec, 09h00)
-0 9 1 3,6,9,12 * root echo "RAPPEL : Test PRA trimestriel (restauration OpenLDAP) à planifier" | mail -s "PRA Test Trimestriel" yan@iris-nice.fr
-
-# Rappel test annuel sinistre total (1er juin, 09h00)
-0 9 1 6 * root echo "RAPPEL : Test PRA annuel (sinistre total VM cloud) à planifier avec ESN" | mail -s "PRA Test Annuel" yan@iris-nice.fr
-```
+Le suivi des échéances est fait manuellement dans ce document et dans les PV associés.
 
 ---
 
@@ -95,10 +98,10 @@
 
 **Étapes réalisées :**
 
-1. Arrêt service [HH:MM] → ✅ OK / ❌ PROBLÈME
-2. Suppression base corrompue [HH:MM] → ✅ OK / ❌ PROBLÈME
-3. Import backup [HH:MM] → ✅ OK / ❌ PROBLÈME
-4. Redémarrage service [HH:MM] → ✅ OK / ❌ PROBLÈME
+1. Arrêt service [HH:MM] →  OK /  PROBLÈME
+2. Suppression base corrompue [HH:MM] →  OK /  PROBLÈME
+3. Import backup [HH:MM] →  OK /  PROBLÈME
+4. Redémarrage service [HH:MM] →  OK /  PROBLÈME
 
 **Commandes exécutées :**
 
@@ -116,9 +119,9 @@ sudo systemctl stop XXX
 
 **Tests fonctionnels :**
 
-- [ ] Test 1 : [Description test] → ✅ OK / ❌ FAIL
-- [ ] Test 2 : [Description test] → ✅ OK / ❌ FAIL
-- [ ] Test 3 : [Description test] → ✅ OK / ❌ FAIL
+- [ ] Test 1 : [Description test] →  OK /  FAIL
+- [ ] Test 2 : [Description test] →  OK /  FAIL
+- [ ] Test 3 : [Description test] →  OK /  FAIL
 
 **Captures logs :**
 
@@ -132,11 +135,11 @@ sudo systemctl stop XXX
 
 | Critère | Objectif | Résultat | Statut |
 |---------|----------|----------|--------|
-| **RTO respecté** | ≤ Xh | XX min | ✅ OK / ❌ FAIL |
-| **Intégrité données** | 100% | XX% | ✅ OK / ❌ FAIL |
-| **Services dépendants OK** | Tous | XX/XX | ✅ OK / ❌ FAIL |
+| **RTO respecté** | ≤ Xh | XX min |  OK /  FAIL |
+| **Intégrité données** | 100% | XX% |  OK /  FAIL |
+| **Services dépendants OK** | Tous | XX/XX |  OK /  FAIL |
 
-**Synthèse :** ✅ TEST VALIDÉ / ⚠️ VALIDÉ AVEC RÉSERVES / ❌ ÉCHEC
+**Synthèse :**  TEST VALIDÉ /  VALIDÉ AVEC RÉSERVES /  ÉCHEC
 
 ---
 
@@ -183,7 +186,7 @@ sudo systemctl stop XXX
 **Résumé rapide :**
 - **Durée :** 16 secondes (vs RTO 4h = 99.89% sous objectif)
 - **Méthode :** Backup qcow2 (copie disque + import XML)
-- **Résultat :** ✅ **VALIDÉ** — Aucune erreur, restauration parfaite
+- **Résultat :**  **VALIDÉ** — Aucune erreur, restauration parfaite
 - **Observations :** Procédure ultra-rapide pour VM test (684 MB). Production (20-50 GB) : estimer 5-8 min.
 
 ---
@@ -237,18 +240,18 @@ Taille backup : 2.1 KB (LDIF texte)
 
 **Étapes réalisées :**
 
-1. ✅ Arrêt slapd [22h54] → `sudo systemctl stop slapd` — OK
-2. ✅ Purge complète slapd [22h55] → `sudo apt purge -y slapd` — OK
-3. ✅ Suppression données résiduelles [22h56] → `sudo rm -rf /var/lib/ldap /etc/ldap` — OK
-4. ✅ Réinstallation slapd [22h57] → `sudo apt install -y slapd ldap-utils` — OK (password admin défini)
-5. ✅ Reconfiguration slapd [22h59] → `sudo dpkg-reconfigure slapd` — OK
+1.  Arrêt slapd [22h54] → `sudo systemctl stop slapd` — OK
+2.  Purge complète slapd [22h55] → `sudo apt purge -y slapd` — OK
+3.  Suppression données résiduelles [22h56] → `sudo rm -rf /var/lib/ldap /etc/ldap` — OK
+4.  Réinstallation slapd [22h57] → `sudo apt install -y slapd ldap-utils` — OK (password admin défini)
+5.  Reconfiguration slapd [22h59] → `sudo dpkg-reconfigure slapd` — OK
    - Domain: iris-nice.local
    - Org: École IRIS Nice
    - Backend: MDB
-6. ✅ Vidage base post-reconfigure [23h04] → `sudo rm -rf /var/lib/ldap/*` — OK (étape cruciale)
-7. ✅ Import LDIF avec option `-c` [23h05] → `sudo slapadd -F /etc/ldap/slapd.d -n 1 -c -l $BACKUP_LDAP` — OK avec erreur attendue
-8. ✅ Correction permissions [23h09] → `sudo chown -R openldap:openldap /var/lib/ldap /etc/ldap/slapd.d` — OK
-9. ✅ Redémarrage slapd [23h10] → `sudo systemctl start slapd` — OK (active running)
+6.  Vidage base post-reconfigure [23h04] → `sudo rm -rf /var/lib/ldap/*` — OK (étape cruciale)
+7.  Import LDIF avec option `-c` [23h05] → `sudo slapadd -F /etc/ldap/slapd.d -n 1 -c -l $BACKUP_LDAP` — OK avec erreur attendue
+8.  Correction permissions [23h09] → `sudo chown -R openldap:openldap /var/lib/ldap /etc/ldap/slapd.d` — OK
+9.  Redémarrage slapd [23h10] → `sudo systemctl start slapd` — OK (active running)
 
 **Commandes exécutées (exactes) :**
 
@@ -285,12 +288,12 @@ sudo systemctl status slapd
 
 **Erreurs rencontrées :**
 
-- ✅ **Erreur attendue (NORMALE)** : `mdb_put failed: MDB_KEYEXIST: Key/data pair already exists (-30799) "dc=iris-nice,dc=local"`
+-  **Erreur attendue (NORMALE)** : `mdb_put failed: MDB_KEYEXIST: Key/data pair already exists (-30799) "dc=iris-nice,dc=local"`
   - **Cause** : dpkg-reconfigure crée l'entrée root `dc=iris-nice,dc=local`, slapadd tente de la réimporter
   - **Solution** : Option `-c` (continue on error) ignore l'erreur et continue avec les autres entrées
-  - **Impact** : Aucun — Base complète restaurée avec succès ✅
+  - **Impact** : Aucun — Base complète restaurée avec succès 
 
-- ❌ **Première tentative échouée (22h54-22h59)** : Oubli de vider `/var/lib/ldap/*` après dpkg-reconfigure
+-  **Première tentative échouée (22h54-22h59)** : Oubli de vider `/var/lib/ldap/*` après dpkg-reconfigure
   - Erreur : Toutes les entrées rejetées (KEYEXIST)
   - Résolution : Ajout étape `sudo rm -rf /var/lib/ldap/*` après dpkg-reconfigure (ligne 6 ci-dessus)
 
@@ -298,11 +301,11 @@ sudo systemctl status slapd
 
 **Tests fonctionnels :**
 
-- [x] Test 1 : `ldapsearch` utilisateurs → ✅ **OK** (3 utilisateurs affichés : etudiant1, etudiant2, etudiant3)
-- [x] Test 2 : Comptage entrées totales → ✅ **OK** (8 entrées : 1 root + 2 OUs + 3 users + 2 attributs supplémentaires)
-- [x] Test 3 : Authentification admin → ✅ **OK** (`ldapwhoami` retourne `dn:cn=admin,dc=iris-nice,dc=local`)
-- [x] Test 4 : Service slapd actif → ✅ **OK** (`systemctl status slapd` = "active (running)")
-- [x] Test 5 : Structure OUs restaurée → ✅ **OK** (`ou=users` et `ou=groups` présentes)
+- [x] Test 1 : `ldapsearch` utilisateurs →  **OK** (3 utilisateurs affichés : etudiant1, etudiant2, etudiant3)
+- [x] Test 2 : Comptage entrées totales →  **OK** (8 entrées : 1 root + 2 OUs + 3 users + 2 attributs supplémentaires)
+- [x] Test 3 : Authentification admin →  **OK** (`ldapwhoami` retourne `dn:cn=admin,dc=iris-nice,dc=local`)
+- [x] Test 4 : Service slapd actif →  **OK** (`systemctl status slapd` = "active (running)")
+- [x] Test 5 : Structure OUs restaurée →  **OK** (`ou=users` et `ou=groups` présentes)
 
 **Captures logs :**
 
@@ -342,14 +345,14 @@ remss@pra-test:~$ sudo systemctl status slapd
 
 | Critère | Objectif | Résultat | Statut |
 |---------|----------|----------|--------|
-| **RTO respecté** | ≤ 2h (120 min) | **17 min** | ✅ OK (92% sous objectif) |
-| **RPO respecté** | ≤ 4h | Backup J (21h54) | ✅ OK (perte < 1h données) |
-| **Intégrité données** | 100% utilisateurs | 3/3 restaurés | ✅ OK |
-| **Structure LDAP** | OUs + entrée root | Complète | ✅ OK |
-| **Authentification admin** | Fonctionnelle | OK | ✅ OK |
-| **Service opérationnel** | slapd running | Active | ✅ OK |
+| **RTO respecté** | ≤ 2h (120 min) | **17 min** |  OK (92% sous objectif) |
+| **RPO respecté** | ≤ 4h | Backup J (21h54) |  OK (perte < 1h données) |
+| **Intégrité données** | 100% utilisateurs | 3/3 restaurés |  OK |
+| **Structure LDAP** | OUs + entrée root | Complète |  OK |
+| **Authentification admin** | Fonctionnelle | OK |  OK |
+| **Service opérationnel** | slapd running | Active |  OK |
 
-**Synthèse :** ✅ **TEST VALIDÉ**
+**Synthèse :**  **TEST VALIDÉ**
 
 Restauration OpenLDAP fonctionnelle et **8.5x plus rapide** que RTO objectif (17 min vs 120 min).  
 Procédure opérationnelle après ajustement (vidage base post-dpkg-reconfigure).
@@ -382,7 +385,7 @@ Procédure opérationnelle après ajustement (vidage base post-dpkg-reconfigure)
 3. **Documentation erreur MDB_KEYEXIST** :
    - Ajout section "Note Importante" dans guide
    - Explication : dpkg-reconfigure crée root → slapadd détecte doublon → option `-c` ignore et continue
-   - Statut : Comportement attendu, pas un échec ✅
+   - Statut : Comportement attendu, pas un échec 
 
 ### Durée Procédure Réaliste
 
@@ -397,16 +400,16 @@ Procédure opérationnelle après ajustement (vidage base post-dpkg-reconfigure)
 
 ### Points Positifs
 
-- ✅ Backup LDIF texte (2.1 KB) = Format portable, lisible, standard
-- ✅ Aucune dépendance externe (pas de réseau requis pour restauration)
-- ✅ Procédure linéaire, 9 étapes claires
-- ✅ Commandes bash scriptables → Automatisation possible
+-  Backup LDIF texte (2.1 KB) = Format portable, lisible, standard
+-  Aucune dépendance externe (pas de réseau requis pour restauration)
+-  Procédure linéaire, 9 étapes claires
+-  Commandes bash scriptables → Automatisation possible
 
 ### Points d'Attention
 
-- ⚠️ **Étape non-intuitive** : Vider base APRÈS dpkg-reconfigure (facile à oublier)
-- ⚠️ Erreur `MDB_KEYEXIST` peut alarmer opérateur non averti → Documentation cruciale
-- ⚠️ Requiert password admin LDAP (à stocker de façon sécurisée : coffre-fort Keepass)
+-  **Étape non-intuitive** : Vider base APRÈS dpkg-reconfigure (facile à oublier)
+-  Erreur `MDB_KEYEXIST` peut alarmer opérateur non averti → Documentation cruciale
+-  Requiert password admin LDAP (à stocker de façon sécurisée : coffre-fort Keepass)
 
 ### Environnement Test
 
@@ -460,238 +463,56 @@ Procédure opérationnelle après ajustement (vidage base post-dpkg-reconfigure)
 
 **PV conservé 5 ans — Conformité ISO 22301 clause 8.6**  
 **Fichier :** `PV-Test-LDAP-20260407-RBEARS.md`
-- [ ] Test 2 : Authentification admin LDAP (`ldapwhoami`) → ✅ OK / ❌ FAIL
-- [ ] Test 3 : Comptage entrées (50 attendus) → ✅ OK / ❌ FAIL
-- [ ] Test 4 : FreeRADIUS auth via LDAP (`radtest`) → ✅ OK / ❌ FAIL
-- [ ] Test 5 : Samba accès partages (`smbclient`) → ✅ OK / ❌ FAIL
-
-**Captures logs :**
-
-```bash
-# [Copier sorties validation]
-ldapsearch -x -LLL -b "dc=iris-nice,dc=local" "(uid=*)" uid | wc -l
-# Résultat : 50
-
-radtest testuser password localhost 0 testing123
-# Résultat : Access-Accept
-```
-
----
-
-## Résultats
-
-| Critère | Objectif | Résultat | Statut |
-|---------|----------|----------|--------|
-| **RTO respecté** | ≤ 2h | ___ min | ✅ OK / ❌ FAIL |
-| **Intégrité données** | 100% | ___% | ✅ OK / ❌ FAIL |
-| **Services dépendants OK** | FreeRADIUS, Samba | __/2 | ✅ OK / ❌ FAIL |
-
-**Synthèse :** ✅ TEST VALIDÉ / ⚠️ VALIDÉ AVEC RÉSERVES / ❌ ÉCHEC
-
----
-
-## Actions Correctives
-
-| # | Problème | Impact | Action Corrective | Responsable | Échéance |
-|---|----------|--------|-------------------|-------------|----------|
-| [À remplir si problèmes] | | | | | |
-
----
-
-## Améliorations Procédure
-
-- [ ] [Suggestions améliorations documentation]
-
----
-
-## Signatures
-
-| Rôle | Nom | Date | Signature |
-|------|-----|------|-----------|
-| Responsable test | Yan | ___/___/2026 | __________ |
-| Validateur | Direction | ___/___/2026 | __________ |
-
----
-
-**Test à réaliser : Mars 2026 (trimestriel)**
-```
 
 ---
 
 ## 5. PV Test #3 : Test Sinistre Total (VM Cloud)
 
-### Exemple PV Test Annuel
+### Template à compléter (non exécuté à date)
 
 ```markdown
-# PV TEST RESTAURATION PRA — Sinistre Total (VM Cloud AWS)
+# PV TEST RESTAURATION PRA — Sinistre Total (VM Cloud)
 
-**Date test :** ___/06/2026 (Test annuel)  
-**Heure début :** 09h00  
-**Heure fin :** 17h30  
-**Durée totale :** 8h30  
+**Statut :** TEMPLATE NON EXÉCUTÉ  
+**Date test :** ___/___/______  
+**Heure début :** ___:___  
+**Heure fin :** ___:___  
+**Durée totale :** ___
 
-**Service testé :** Infrastructure complète (OpenLDAP, FreeRADIUS, DHCP, DNS, 3 VMs test)  
-**Procédure appliquée :** `PRA_COMPLET.md` — Scénario 5 (Sinistre Total)  
+**Service testé :** Infrastructure complète (OpenLDAP, FreeRADIUS, DHCP, DNS, VMs)  
+**Procédure appliquée :** `PRA_COMPLET.md` — Scénario 5 (Sinistre Total)
 
-**Participants :**
-- Responsable technique : Yan
-- ESN Support Linux : [Nom technicien]
-- Direction IRIS Nice : [Nom]
+## Préparation
+- [ ] Backup externalisé disponible et vérifié
+- [ ] Environnement cloud provisionné
+- [ ] Accès SSH validé
 
----
+## Exécution
+- [ ] DNS restauré
+- [ ] DHCP restauré
+- [ ] OpenLDAP restauré
+- [ ] FreeRADIUS restauré
+- [ ] VMs restaurées
 
-## Objectif Test
-
-**Simuler destruction complète serveur physique** (incendie, vol, panne irréparable).  
-Valider restauration intégralité infrastructure sur **VM cloud temporaire AWS EC2**.
-
-**Budget test :** 100€ (VM cloud 1 semaine t3.large + transfert données S3)
-
----
-
-## Déroulement
-
-### Phase 1 : Préparation (1h — 09h00-10h00)
-
-- [x] Backups externalisés vérifiés : Bucket S3 `iris-nice-backups` (500 GB)
-- [x] VM AWS EC2 provisionnée : `t3.large` (2vCPU, 8GB RAM, 1TB SSD) — Région eu-west-3 (Paris)
-- [x] OS installé : Ubuntu Server 22.04 LTS
-- [x] Accès SSH configuré : `ssh -i pra-test.pem ubuntu@ec2-XX-XX-XX-XX.eu-west-3.compute.amazonaws.com`
-
-**Observations :**  
-Création VM AWS : 15 min. Installation Ubuntu : 10 min.  
-Bande passante AWS → École : ~50 Mbps (téléchargement backups).
-
-### Phase 2 : Téléchargement Backups Cloud (2h — 10h00-12h00)
-
-**Commandes :**
-
-```bash
-# Installation AWS CLI
-sudo apt install awscli -y
-aws configure  # Clés API pré-créées
-
-# Téléchargement backups S3 → VM cloud
-aws s3 sync s3://iris-nice-backups/latest/ /mnt/restore/ --region eu-west-3
-
-# Taille totale : 480 GB
-# Durée : 1h50 (bande passante moyenne 60 Mbps)
-```
-
-**Observations :**  
-Téléchargement backups = goulot d'étranglement majeur.  
-**Recommandation :** Backup incrementiel (rsync) réduirait temps (actuellement full backup).
-
-### Phase 3 : Restauration Services (4h — 12h00-16h00)
-
-**Ordre restauration (dépendances) :**
-
-1. ✅ DNS Bind9 [12h15-12h30] → 15 min → **OK**
-2. ✅ DHCP ISC [12h30-12h45] → 15 min → **OK**
-3. ✅ OpenLDAP [12h45-13h30] → 45 min → **OK** (import LDIF 5000 entrées)
-4. ✅ FreeRADIUS [13h30-13h50] → 20 min → **OK**
-5. ⚠️ VMs KVM [14h00-16h00] → 2h → **3/3 VMs test restaurées** (au lieu 15 complètes)
-
-**Erreurs rencontrées :**
-
-- **Problème KVM nested virtualization :** AWS EC2 n'autorise pas KVM imbriqué par défaut.
-  - **Solution :** Installer QEMU mode émulation (lent mais fonctionnel pour test).
-  - **Impact :** VMs test démarrent mais performances 50% normales.
-
-**Commandes clés :**
-
-```bash
-# Restauration OpenLDAP (exemple)
-sudo apt install slapd ldap-utils -y
-sudo dpkg-reconfigure slapd  # Domain: iris-nice.local
-sudo slapadd -F /etc/ldap/slapd.d -n 1 -l /mnt/restore/ldap/backup.ldif
-sudo systemctl start slapd
-ldapsearch -x -LLL -b "dc=iris-nice,dc=local" "(uid=*)" | grep "dn:" | wc -l
-# Résultat : 5000 entrées OK
-```
-
-### Phase 4 : Validation (1h30 — 16h00-17h30)
-
-**Tests fonctionnels :**
-
-- [x] Test 1 : DNS résolution → ✅ `dig @localhost iris-nice.local` OK
-- [x] Test 2 : DHCP attribution IP → ✅ Client test reçoit IP VLAN 10
-- [x] Test 3 : LDAP authentification → ✅ `ldapwhoami` OK, 5000 utilisateurs présents
-- [x] Test 4 : FreeRADIUS auth → ✅ `radtest` retourne Access-Accept
-- [x] Test 5 : VMs KVM boot → ✅ 3/3 VMs test démarrent (lent, émulation QEMU)
-- [x] Test 6 : Connectivité réseau VMs → ✅ Ping VMs OK, SSH fonctionnel
-
-**Captures logs :**
-
-```bash
-# Test RADIUS
-$ radtest etudiant1 password localhost 0 testing123
-Received Access-Accept Id 45 from 127.0.0.1:1812
-
-# VMs actives
-$ virsh list --all
- Id   Name          State
-----------------------------------
- 1    vm-test-01    running
- 2    vm-test-02    running
- 3    vm-test-03    running
-```
-
----
+## Validation
+- [ ] DNS OK
+- [ ] DHCP OK
+- [ ] LDAP OK
+- [ ] RADIUS OK
+- [ ] VMs OK
 
 ## Résultats
-
 | Critère | Objectif | Résultat | Statut |
 |---------|----------|----------|--------|
-| **RTO respecté** | ≤ 72h | **8h30** | ✅ OK |
-| **Intégrité données** | 100% | 100% | ✅ OK |
-| **Services critiques OK** | LDAP, RADIUS, DNS, DHCP | 4/4 | ✅ OK |
-| **VMs opérationnelles** | 3 test (15 réelles) | 3/3 | ✅ OK |
-| **Budget respecté** | 100€ | 87€ (VM 72h + S3) | ✅ OK |
-
-**Synthèse :** ✅ **TEST VALIDÉ**
-
-Infrastructure critique restaurée en 8h30 (très en-dessous RTO 72h).  
-Sinistre total gérable avec VM cloud + backups S3 externalisés.
-
----
-
-## Actions Correctives
-
-| # | Problème | Impact | Action Corrective | Responsable | Échéance |
-|---|----------|--------|-------------------|-------------|----------|
-| 1 | KVM nested virt AWS bloquée | Performances VMs 50% | Documenter alternative : GCP (autorise KVM nested) ou Proxmox cloud | Yan | Juin 2026 |
-| 2 | Téléchargement backups lent (2h) | Retarde restauration | Implémenter backup incrémental (rsync) au lieu full | Yan | Juillet 2026 |
-
----
-
-## Améliorations Procédure
-
-- [x] Ajouter note PRA_COMPLET.md : "AWS EC2 nécessite QEMU émulation (pas KVM natif)"
-- [x] Documenter coûts réels cloud (87€/semaine VM t3.large + 12€ transfert S3)
-- [x] Ajouter checklist pré-test cloud : "Vérifier clés API AWS valides"
-
----
-
-## Recommandations Stratégiques
-
-1. **Serveur spare physique (800€)** OU **Contrat cloud pré-payé** → Réduire délai provisionnement (actuellement 1h)
-2. **Backup incrémental** (borgbackup) → Téléchargement 30 min au lieu 2h
-3. **Tester GCP Compute Engine** (autorise KVM nested) → Performances VMs 100%
-
----
+| RTO respecté | ≤ 72h | ___ | ___ |
+| Intégrité données | 100% | ___ | ___ |
+| Services critiques | LDAP/RADIUS/DNS/DHCP | ___ | ___ |
 
 ## Signatures
-
 | Rôle | Nom | Date | Signature |
 |------|-----|------|-----------|
-| Responsable test | Yan | ___/06/2026 | __________ |
-| ESN Support | [Technicien] | ___/06/2026 | __________ |
-| Direction IRIS | [Nom] | ___/06/2026 | __________ |
-
----
-
-**Test annuel — Prochain test : Juin 2027**
+| Responsable test | Yan | ___/___/______ | __________ |
+| Direction IRIS | [Nom] | ___/___/______ | __________ |
 ```
 
 ---
@@ -702,22 +523,21 @@ Sinistre total gérable avec VM cloud + backups S3 externalisés.
 
 | Date | Type | Service | Durée | RTO Objectif | Statut | PV |
 |------|------|---------|-------|--------------|--------|----|
-| 15/01/2026 | Mensuel | VM KVM | 52 min | 4h | ✅ OK | PV-2026-01-VM.pdf |
-| 05/02/2026 | Mensuel | VM KVM | ___ | 4h | ⏳ Planifié | — |
-| 10/03/2026 | Trimestriel | OpenLDAP | ___ | 2h | ⏳ Planifié | — |
-| 15/03/2026 | Mensuel | VM KVM | ___ | 4h | ⏳ Planifié | — |
-| ... | ... | ... | ... | ... | ... | ... |
+| 07/04/2026 | Mensuel | VM KVM | 16 sec | 4h |  OK | `PV-Test-VM-20260407-RBEARS.md` |
+| 07/04/2026 | Trimestriel | OpenLDAP | 17 min | 2h |  OK | Section 4 de `PV_TESTS_RESTAURATION.md` |
+| 01/05/2026 | Mensuel | VM KVM | — | 4h |  Planifié | — |
+| 01/06/2026 | Mensuel + Trimestriel + Annuel | VM + LDAP + Sinistre total cloud | — | 4h / 2h / 72h |  Planifié | — |
 
 ### 6.2 KPI Performance PRA
 
 **Indicateurs calculés mensuellement :**
 
-| KPI | Formule | Objectif | Résultat Q1 2026 |
-|-----|---------|----------|------------------|
-| **Taux respect RTO** | Nb tests durée ≤ RTO / Total tests | ≥ 95% | 100% (1/1) |
-| **Taux succès tests** | Nb tests OK / Total tests | 100% | 100% (1/1) |
-| **Durée moyenne restoration VM** | Moyenne durées tests VM | ≤ 1h | 52 min |
-| **Taux couverture services** | Services testés / Services critiques | 100% annuel | 25% (1/4) |
+| KPI | Formule | Objectif | Résultat à date (07/04/2026) |
+|-----|---------|----------|-----------------------------|
+| **Taux respect RTO** | Nb tests durée ≤ RTO / Total tests | ≥ 95% | 100% (2/2) |
+| **Taux succès tests** | Nb tests OK / Total tests | 100% | 100% (2/2) |
+| **Durée moyenne restauration VM** | Moyenne durées tests VM | ≤ 1h | 16 sec |
+| **Taux couverture services** | Services testés / Services critiques | 100% annuel | 50% (2/4) |
 
 ### 6.3 Graphique Évolution RTO (Exemple)
 
@@ -737,12 +557,12 @@ Durée Restauration VM KVM (min)
 10├─────────┤
   │         │
  0└─────────┴─────────────────────────
-   Jan     Fev    Mar    Avr    Mai
+   Jan     Fév    Mar    Avr    Mai
 
-Legend: ● = Test réalisé (52 min)
+Légende : ● = Tests réalisés (VM : 16 sec, LDAP : 17 min)
 ```
 
-**Analyse :** RTO largement respecté (52 min << 240 min). Procédure optimale.
+**Analyse :** RTO largement respectés sur les 2 tests locaux (VM et LDAP). Prochaine étape : valider sur environnement proche production.
 
 ---
 
@@ -773,7 +593,7 @@ Legend: ● = Test réalisé (52 min)
 ## VALIDATION CALENDRIER
 
 - [ ] Calendrier tests validé par direction
-- [ ] Rappels automatisés configurés (cron)
+- [ ] Suivi manuel des échéances formalisé
 - [ ] Budget tests alloué (100€/an cloud + 20h/an Yan)
 - [ ] ESN partenaire informée test annuel juin
 
@@ -782,4 +602,23 @@ Legend: ● = Test réalisé (52 min)
 
 ---
 
+## 8. Sources et traçabilité
+
+### Sources internes
+
+- `PROCEDURE_EXECUTABLE_RESTORE_VM_KVM.md`
+- `PROCEDURE_EXECUTABLE_RESTORE_OPENLDAP.md`
+- `PV-Test-VM-20260407-RBEARS.md`
+- `PRA_COMPLET.md`
+- `ansible/playbook_pra_tests.yml`
+- `ansible/templates/pv_test_local.md.j2`
+- `scripts/run_pra_ansible_tests.sh`
+
+### Référentiels cités
+
+- ISO 22301 (clause 8.6)
+
+---
+
 **Document vivant — Mise à jour après chaque test**
+
